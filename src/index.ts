@@ -10,3 +10,4 @@ export {
   type Metrics,
   type Settings,
 } from "./metrics.js";
+export { readBook } from "./depth.js";

@@ -37,6 +37,7 @@ export interface Settings {
 
 export const D = Decimal.clone({ precision: 100 });
 export function positive(value: unknown) {
+  if (D.isDecimal(value)) return positive(value.toString());
   if (typeof value !== "string" && typeof value !== "number")
     throw Error("missing decimal");
   const d = new D(value);
