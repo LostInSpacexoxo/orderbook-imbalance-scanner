@@ -19,3 +19,4 @@ export {
   type ScanResult,
   type WatchOptions,
 } from "./scan.js";
+export { plan, caps, type PlanOptions, type Plan } from "./plan.js";

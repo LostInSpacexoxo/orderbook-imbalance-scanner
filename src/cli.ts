@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { PlanError, notice, runPlan } from "./plan.js";
 import { parseArgs } from "node:util";
 import {
   venues,
@@ -141,9 +142,23 @@ async function main(args: string[]) {
     }
     return 0;
   }
-  throw Error("plan unavailable");
+  const target = {
+    symbol: options.symbols[0],
+    venue: options.exchanges[0],
+    market: options.market,
+  };
+  if (target.venue === "hyperliquid" && parsed.live) console.error(notice);
+  const result = await runPlan(
+    target,
+    { ...options, notional: parsed.notional },
+    parsed.live,
+  );
+  console.log(JSON.stringify(result));
+  return 0;
 }
-process.exitCode = await main(process.argv.slice(2)).catch(() => {
-  console.error("Operation failed or no usable depth.");
+process.exitCode = await main(process.argv.slice(2)).catch((e) => {
+  console.error(
+    e instanceof PlanError ? e.message : "Operation failed or no usable depth.",
+  );
   return 1;
 });

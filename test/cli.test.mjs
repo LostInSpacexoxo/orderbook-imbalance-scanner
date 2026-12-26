@@ -1,24 +1,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { run } from "./run.mjs";
+
 import { fixture, server } from "./mock.mjs";
 const mock = await server();
 mock.venue = "binance";
 after(mock.close);
-async function run(args, env = {}) {
-  const child = spawn(
-    process.execPath,
-    ["--import", "./test/loopback.mjs", "dist/cli.js", ...args.split(" ")],
-    { env: { MOCK_PORT: process.env.MOCK_PORT, ...env }, timeout: 5000 },
-  );
-  let out = "",
-    err = "";
-  child.stdout.on("data", (d) => (out += d));
-  child.stderr.on("data", (d) => (err += d));
-  const [code] = await once(child, "close");
-  return { out, err, code };
-}
 test("help, exchanges and usage errors", async () => {
   assert.match((await run("--help")).out, /--live/);
   assert.equal((await run("exchanges")).out.trim().split("\n").length, 10);
