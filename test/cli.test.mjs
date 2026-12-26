@@ -54,3 +54,38 @@ test("watch emits bounded NDJSON on crossings only, rearming after reset", async
   assert.deepEqual(events[0].signals, ["bid-imbalance", "bid-wall@99.97"]);
   assert.ok(calls >= 4 && calls <= 9);
 });
+test("watch deadline aborts a stalled SDK request", async () => {
+  mock.hang = true;
+  const result = await run("watch --exchanges binance --duration-ms 120");
+  delete mock.hang;
+  assert.equal(result.code, 1);
+  assert.equal(result.out, "");
+});
+test("watch reports both sides of cross-venue divergence and excludes stale books", async () => {
+  mock.reply = (req) => {
+    if (req.path.includes("order_book"))
+      return { ...fixture({ venue: "gateio" }, req), update: 1 };
+    if (req.path.includes("orderbook"))
+      return {
+        retCode: 0,
+        result: { b: [["109", "1"]], a: [["111", "1"]], ts: Date.now() },
+      };
+    return fixture(mock, req);
+  };
+  const args = "--exchanges bybit,binance,gateio --levels 1";
+  const { rows, errors } = JSON.parse((await run("scan --json " + args)).out);
+  assert.equal(rows.length, 2);
+  assert.match(errors[0].error, /stale/);
+  const result = await run(
+    "watch " + args + " --duration-ms 350 --interval-ms 100 --imbalance 1",
+  );
+  delete mock.reply;
+  assert.equal(result.code, 0);
+  assert.deepEqual(
+    result.out
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l).signals),
+    [["high-divergence"], ["low-divergence"]],
+  );
+});

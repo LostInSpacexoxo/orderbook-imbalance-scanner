@@ -40,6 +40,11 @@ export function positive(value: unknown) {
   if (D.isDecimal(value)) return positive(value.toString());
   if (typeof value !== "string" && typeof value !== "number")
     throw Error("missing decimal");
+  if (
+    typeof value === "string" &&
+    !/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value)
+  )
+    throw Error("invalid decimal");
   const d = new D(value);
   if (!d.isFinite() || d.lte(0) || Math.abs(d.e) > 40 || d.sd() > 40)
     throw Error("invalid decimal");

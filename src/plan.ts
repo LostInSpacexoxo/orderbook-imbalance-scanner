@@ -92,7 +92,10 @@ export type Plan = Awaited<ReturnType<typeof plan>>;
 function credentials({ venue, market }: Target) {
   if (
     Object.keys(process.env).some(
-      (k) => /(TRACE$|^NODE_DEBUG)/.test(k) && process.env[k],
+      (k) =>
+        /^(?:GATE|CB|BYBIT|KUCOIN|KRAKEN|HTX|BITGET)TRACE$|^NODE_DEBUG/.test(
+          k,
+        ) && process.env[k],
     )
   )
     throw new PlanError("Disable request tracing before live use");
@@ -394,7 +397,10 @@ export async function runPlan(
     try {
       fresh(p.timestamp, Math.min(options.maxAgeMs ?? 10000, 10000));
       const result = await submit(p, auth);
-      if (!result || !["string", "number"].includes(typeof result))
+      if (
+        !result ||
+        (typeof result !== "string" && !Number.isSafeInteger(result))
+      )
         throw Error();
       const orderId = String(result);
       if (

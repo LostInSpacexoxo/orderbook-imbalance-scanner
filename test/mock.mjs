@@ -20,6 +20,7 @@ export async function server() {
     };
     requests.push(request);
     const data = state.reply ? state.reply(request) : fixture(state, request);
+    if (state.hang) return;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(data));
   });

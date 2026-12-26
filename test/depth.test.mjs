@@ -34,3 +34,23 @@ for (const venue of venues)
         );
       }
     });
+test("public contract depth needs a multiplier but no order increments", async () => {
+  const target = { venue: "gateio", market: "perp", symbol: "BTC" };
+  const contract = {
+    name: "BTC_USDT",
+    type: "direct",
+    quanto_multiplier: "0.001",
+  };
+  mock.reply = (req) =>
+    req.path.includes("contracts")
+      ? contract
+      : {
+          update: Date.now(),
+          bids: [{ p: "100", s: 2 }],
+          asks: [{ p: "101", s: 1 }],
+        };
+  assert.equal((await readBook(target)).bids[0][1], "0.002");
+  delete contract.quanto_multiplier;
+  await assert.rejects(readBook(target), /unavailable/);
+  delete mock.reply;
+});

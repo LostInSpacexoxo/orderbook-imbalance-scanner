@@ -1,6 +1,7 @@
 import * as sdk from "./clients.js";
 import {
   D,
+  fresh,
   positive,
   settings,
   venues,
@@ -20,8 +21,7 @@ export interface Rules {
 }
 type Snapshot = Book & { rules?: Rules };
 function step(n: unknown) {
-  if (n === undefined || n === null || n === "")
-    throw Error("missing precision");
+  if (!/^[0-9]+$/.test(String(n))) throw Error("missing precision");
   return new D(10).pow(-bounded(Number(n), 0, 24, true)).toFixed();
 }
 function rules(
@@ -29,8 +29,7 @@ function rules(
   lot: unknown,
   min: unknown,
   value: unknown,
-  multiplier: unknown = 1,
-): Rules {
+): Omit<Rules, "multiplier"> {
   const minimum = (n: unknown) =>
     n === 0 || (typeof n === "string" && /^0+(\.0+)?$/.test(n))
       ? "0"
@@ -40,7 +39,6 @@ function rules(
     lot: positive(lot).toFixed(),
     minQty: minimum(min),
     minValue: minimum(value),
-    multiplier: positive(multiplier).toFixed(),
   };
 }
 function time(value: unknown) {
@@ -91,16 +89,18 @@ export async function snapshot(
     instrument: string,
     data: { bids: unknown[]; asks: unknown[] },
     ts: unknown,
-    r?: Rules,
+    r?: Omit<Rules, "multiplier">,
+    multiplier = "1",
   ): Snapshot {
-    const m = r?.multiplier ?? "1";
     return {
-      ...t,
+      symbol: t.symbol,
+      venue: t.venue,
+      market: t.market,
       instrument,
-      timestamp: time(ts ?? started),
-      bids: levels(data.bids, m, n),
-      asks: levels(data.asks, m, n),
-      rules: r,
+      timestamp: time(ts),
+      bids: levels(data.bids, multiplier, n),
+      asks: levels(data.asks, multiplier, n),
+      rules: r ? { ...r, multiplier } : undefined,
     };
   }
   switch (t.venue) {
@@ -119,13 +119,10 @@ export async function snapshot(
           id,
           b,
           b.update,
-          rules(
-            i.order_price_round,
-            1,
-            i.order_size_min,
-            0,
-            positive(i.quanto_multiplier),
-          ),
+          withRules
+            ? rules(i.order_price_round, 1, i.order_size_min, 0)
+            : undefined,
+          positive(i.quanto_multiplier).toFixed(),
         );
       }
       const p = { currency_pair: id };
@@ -159,13 +156,10 @@ export async function snapshot(
           p.symbol,
           b.data,
           b.data.ts,
-          rules(
-            i.data.tickSize,
-            i.data.lotSize,
-            i.data.lotSize,
-            0,
-            positive(i.data.multiplier),
-          ),
+          withRules
+            ? rules(i.data.tickSize, i.data.lotSize, i.data.lotSize, 0)
+            : undefined,
+          positive(i.data.multiplier).toFixed(),
         );
       }
       const p = { symbol: base + "-USDT" };
@@ -212,15 +206,12 @@ export async function snapshot(
       const asset = await c.resolveAsset(coin);
       if (asset.kind !== t.market) throw Error("unexpected asset");
       const b = await c.getOrderBook({ coin });
+      const data = { bids: b.levels[0], asks: b.levels[1] };
+      if (!withRules) return book(coin, data, b.time);
       const lot = step(asset.szDecimals);
       // Decimal place ceiling. The five-significant-figure limit also depends on price.
       const tick = step((perp ? 6 : 8) - asset.szDecimals!);
-      return book(
-        coin,
-        { bids: b.levels[0], asks: b.levels[1] },
-        b.time,
-        rules(tick, lot, lot, 10),
-      );
+      return book(coin, data, b.time, rules(tick, lot, lot, 10));
     }
     case "kraken": {
       if (perp) {
@@ -231,12 +222,13 @@ export async function snapshot(
           c.getInstruments(),
         ]);
         const i = info.instruments.find((i) => i.symbol === id)!;
-        const lot = step(i.contractValueTradePrecision);
+        const lot = withRules ? step(i.contractValueTradePrecision) : undefined;
         return book(
           id,
           b.orderBook,
           b.serverTime,
-          rules(i.tickSize, lot, lot, 0, positive(i.contractSize)),
+          withRules ? rules(i.tickSize, lot, lot, 0) : undefined,
+          positive(i.contractSize).toFixed(),
         );
       }
       const c = new sdk.KrakenSpot({}, net);
@@ -269,7 +261,8 @@ export async function snapshot(
           contract_code,
           b.tick,
           b.tick.ts,
-          rules(i.price_tick, 1, 1, 0, positive(i.contract_size)),
+          withRules ? rules(i.price_tick, 1, 1, 0) : undefined,
+          positive(i.contract_size).toFixed(),
         );
       }
       const c = new sdk.HtxSpot({}, net),
@@ -353,15 +346,12 @@ export async function snapshot(
         instId,
         b,
         b.ts,
-        i
-          ? rules(
-              i.tickSz,
-              i.lotSz,
-              i.minSz,
-              0,
-              perp ? positive(i.ctVal).times(positive(i.ctMult || 1)) : 1,
-            )
-          : undefined,
+        withRules && i ? rules(i.tickSz, i.lotSz, i.minSz, 0) : undefined,
+        perp
+          ? positive(i!.ctVal)
+              .times(positive(i!.ctMult || 1))
+              .toFixed()
+          : "1",
       );
     }
     case "bitget": {
@@ -429,7 +419,14 @@ export async function readBook(
   const { levels } = settings(options);
   validate(target);
   try {
-    return await snapshot(target, levels, false, AbortSignal.timeout(8000));
+    const result = await snapshot(
+      target,
+      levels,
+      false,
+      AbortSignal.timeout(8000),
+    );
+    fresh(result.timestamp, settings(options).maxAgeMs);
+    return result;
   } catch {
     throw Error("depth or instrument unavailable");
   }
