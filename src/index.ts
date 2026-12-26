@@ -11,3 +11,11 @@ export {
   type Settings,
 } from "./metrics.js";
 export { readBook } from "./depth.js";
+export {
+  scan,
+  watch,
+  table,
+  type ScanOptions,
+  type ScanResult,
+  type WatchOptions,
+} from "./scan.js";
