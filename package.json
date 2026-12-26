@@ -1,0 +1,50 @@
+{
+  "name": "orderbook-imbalance-scanner",
+  "version": "0.1.0",
+  "description": "Public L2 imbalance, liquidity wall and microprice scanner",
+  "license": "MIT",
+  "repository": "github:LostInSpacexoxo/orderbook-imbalance-scanner",
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "bin": {
+    "orderbook-imbalance-scanner": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check .",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:live": "node scripts/live.mjs",
+    "verify:package": "npm run build && node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "@siebly/htx-api": "1.2.1",
+    "@siebly/hyperliquid-api": "1.2.0",
+    "@siebly/kraken-api": "1.3.1",
+    "binance": "3.9.0",
+    "bitget-api": "3.4.1",
+    "bybit-api": "4.10.2",
+    "coinbase-api": "1.6.0",
+    "decimal.js": "10.6.0",
+    "gateio-api": "1.9.0",
+    "kucoin-api": "2.8.1",
+    "okx-api": "3.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
+  }
+}
