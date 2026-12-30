@@ -49,8 +49,13 @@ function time(value: unknown) {
   while (t > 1e14 && Number.isFinite(t)) t /= 1000;
   return Math.floor(t < 1e11 ? t * 1000 : t);
 }
-function levels(rows: unknown[], multiplier: string, n: number): Level[] {
-  return rows.slice(0, n).map((row) => {
+function levels(
+  rows: unknown[],
+  multiplier: string,
+  n: number,
+  direction?: -1 | 1,
+): Level[] {
+  const parsed = (direction ? rows : rows.slice(0, n)).map((row): Level => {
     const fields = row as Record<string, unknown>;
     const [price, size] = Array.isArray(row)
       ? row
@@ -63,6 +68,10 @@ function levels(rows: unknown[], multiplier: string, n: number): Level[] {
       positive(size).times(multiplier).toFixed(),
     ];
   });
+  // Kraken Futures returns bids from lowest to highest price.
+  if (direction)
+    return parsed.sort((a, b) => direction * new D(a[0]).cmp(b[0])).slice(0, n);
+  return parsed;
 }
 export function validate(t: Target) {
   if (
@@ -98,8 +107,18 @@ export async function snapshot(
       market: t.market,
       instrument,
       timestamp: time(ts),
-      bids: levels(data.bids, multiplier, n),
-      asks: levels(data.asks, multiplier, n),
+      bids: levels(
+        data.bids,
+        multiplier,
+        n,
+        t.venue === "kraken" && perp ? -1 : undefined,
+      ),
+      asks: levels(
+        data.asks,
+        multiplier,
+        n,
+        t.venue === "kraken" && perp ? 1 : undefined,
+      ),
       rules: r ? { ...r, multiplier } : undefined,
     };
   }
@@ -177,7 +196,52 @@ export async function snapshot(
     }
     case "coinbase": {
       const c = new sdk.Coinbase({}, net);
-      const product_id = base + (perp ? "-PERP-INTX" : "-USD");
+      if (perp) {
+        // Coinbase Derivatives Exchange lists perpetual-style futures.
+        const { products } = await c.getPublicProducts({
+          product_type: "FUTURE",
+          limit: 1000,
+        });
+        const p = products
+          .filter((item) => {
+            const f = item.future_product_details;
+            return (
+              item.product_type === "FUTURE" &&
+              item.product_id.endsWith("-CDE") &&
+              !item.is_disabled &&
+              !item.view_only &&
+              f?.contract_root_unit === base &&
+              !f.non_crypto &&
+              Boolean(f.perpetual_details) &&
+              / Perp$/.test(item.display_name ?? "") &&
+              ["USD", "USDC"].includes(item.quote_currency_id)
+            );
+          })
+          .sort((a, b) => a.product_id.localeCompare(b.product_id))[0];
+        if (!p) throw Error("invalid contract");
+        const { pricebook: b } = await c.getPublicProductBook({
+          product_id: p.product_id,
+          limit: n,
+        });
+        if (b.product_id !== p.product_id) throw Error("unexpected product");
+        if (withRules && (p.trading_disabled || p.cancel_only))
+          throw Error("trading unavailable");
+        return book(
+          p.product_id,
+          b,
+          b.time,
+          withRules
+            ? rules(
+                p.price_increment,
+                p.base_increment,
+                p.base_min_size,
+                p.quote_min_size,
+              )
+            : undefined,
+          positive(p.future_product_details!.contract_size).toFixed(),
+        );
+      }
+      const product_id = base + "-USD";
       const { pricebook: b } = await c.getPublicProductBook({
         product_id,
         limit: n,

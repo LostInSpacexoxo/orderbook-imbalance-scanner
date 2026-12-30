@@ -24,7 +24,7 @@ import {
 import * as sdk from "./clients.js";
 
 export const notice =
-  "@siebly/hyperliquid-api sets the Siebly referral code and can approve a 0.1% builder fee.";
+  "@siebly/hyperliquid-api sets the Siebly referral code SIEBLY and can approve a 0.1% builder fee.";
 export const caps = Object.freeze({ order: 100, total: 200, open: 3 });
 export class PlanError extends Error {}
 export interface PlanOptions extends Settings {

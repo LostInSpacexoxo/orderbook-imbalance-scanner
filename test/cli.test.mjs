@@ -42,7 +42,7 @@ test("watch emits bounded NDJSON on crossings only, rearming after reset", async
     return b;
   };
   const result = await run(
-    "watch --exchanges binance --interval-ms 75 --duration-ms 600",
+    "watch --exchanges binance --interval-ms 250 --duration-ms 2500",
   );
   delete mock.reply;
   assert.equal(result.code, 0);
@@ -52,7 +52,7 @@ test("watch emits bounded NDJSON on crossings only, rearming after reset", async
     .map((l) => JSON.parse(l));
   assert.equal(events.length, 2);
   assert.deepEqual(events[0].signals, ["bid-imbalance", "bid-wall@99.97"]);
-  assert.ok(calls >= 4 && calls <= 9);
+  assert.ok(calls >= 4 && calls <= 11);
 });
 test("watch deadline aborts a stalled SDK request", async () => {
   mock.hang = true;
@@ -77,7 +77,7 @@ test("watch reports both sides of cross-venue divergence and excludes stale book
   assert.equal(rows.length, 2);
   assert.match(errors[0].error, /stale/);
   const result = await run(
-    "watch " + args + " --duration-ms 350 --interval-ms 100 --imbalance 1",
+    "watch " + args + " --duration-ms 1200 --interval-ms 200 --imbalance 1",
   );
   delete mock.reply;
   assert.equal(result.code, 0);

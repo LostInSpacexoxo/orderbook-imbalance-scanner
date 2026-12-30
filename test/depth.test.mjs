@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { server } from "./mock.mjs";
-import { venues, readBook } from "../dist/index.js";
+import { venues, readBook, plan } from "../dist/index.js";
 import { snapshot } from "../dist/depth.js";
 const mock = await server();
 after(mock.close);
@@ -15,7 +15,9 @@ for (const venue of venues)
       assert.equal(b.bids.length, 2);
       const contracts =
         market === "perp" &&
-        ["gateio", "kucoin", "okx", "htx", "kraken"].includes(venue);
+        ["gateio", "kucoin", "coinbase", "okx", "htx", "kraken"].includes(
+          venue,
+        );
       assert.deepEqual(b.bids[0], ["99.97", contracts ? "0.1" : "10"]);
       assert.deepEqual(b.asks[0], ["100.13", contracts ? "0.01" : "1"]);
       assert.ok(Math.abs(Date.now() - b.timestamp) < 5000);
@@ -51,6 +53,17 @@ test("public contract depth needs a multiplier but no order increments", async (
         };
   assert.equal((await readBook(target)).bids[0][1], "0.002");
   delete contract.quanto_multiplier;
+  await assert.rejects(readBook(target), /unavailable/);
+  delete mock.reply;
+});
+test("Coinbase perpetual plans use contract units and exclude dated futures", async () => {
+  const target = { venue: "coinbase", market: "perp", symbol: "BTC" };
+  Object.assign(mock, target);
+  const p = await plan(target);
+  assert.equal(p.instrument, "BIP-20DEC30-CDE");
+  assert.equal(p.quantity, "25");
+  assert.equal(p.baseQuantity, "0.25");
+  mock.reply = () => ({ products: [] });
   await assert.rejects(readBook(target), /unavailable/);
   delete mock.reply;
 });

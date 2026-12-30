@@ -94,7 +94,32 @@ export function fixture({ venue, market }, { path, body }) {
       };
     case "coinbase": {
       const level = map(["price", "size"]);
-      const product_id = perp ? "BTC-PERP-INTX" : "BTC-USD";
+      if (perp && path.endsWith("/market/products")) {
+        const future = (product_id, display_name, contract_code) => ({
+          product_id,
+          product_type: "FUTURE",
+          display_name,
+          quote_currency_id: "USD",
+          price_increment: "0.05",
+          base_increment: "1",
+          base_min_size: "1",
+          quote_min_size: "0",
+          future_product_details: {
+            contract_code,
+            contract_size: "0.01",
+            contract_root_unit: "BTC",
+            non_crypto: false,
+            perpetual_details: {},
+          },
+        });
+        return {
+          products: [
+            future("BIT-29JAN27-CDE", "BTC Futures", "BIT"),
+            future("BIP-20DEC30-CDE", "BTC Perp", "BIP"),
+          ],
+        };
+      }
+      const product_id = perp ? "BIP-20DEC30-CDE" : "BTC-USD";
       return path.includes("product_book")
         ? {
             pricebook: {
@@ -138,7 +163,11 @@ export function fixture({ venue, market }, { path, body }) {
         ? {
             result: "success",
             serverTime: iso,
-            orderBook: book,
+            // Kraken Futures lists bids in ascending price order.
+            orderBook: {
+              ...book,
+              bids: [["1", "100"], ...book.bids.map((x) => [...x]).reverse()],
+            },
             instruments: [
               {
                 symbol: "PF_XBTUSD",

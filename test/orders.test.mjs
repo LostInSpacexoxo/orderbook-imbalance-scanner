@@ -166,7 +166,7 @@ for (const venue of venues)
         if (venue === "hyperliquid")
           assert.match(
             result.err,
-            /Siebly referral code and can approve a 0.1% builder fee/,
+            /Siebly referral code SIEBLY and can approve a 0.1% builder fee/,
           );
       },
     );
